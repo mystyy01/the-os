@@ -1,10 +1,46 @@
 use crate::pmm::{alloc_pages, free_pages};
 use crate::{ipc, serial};
 
+mod vma;
+
 pub const HHDM_BASE: u64 = 0xFFFF800000000000;
 
 pub fn phys_to_virt(phys: u64) -> u64 {
     return phys + HHDM_BASE;
+}
+pub unsafe fn virt_to_phys(pml4_phys: u64, virt: u64) -> u64 {
+    let pml4_idx = (virt >> 39) & 0x1FF;
+    let pdpt_idx = (virt >> 30) & 0x1FF;
+    let pd_idx = (virt >> 21) & 0x1FF;
+    let pt_idx = (virt >> 12) & 0x1FF;
+
+    let ADDR = 0x000F_FFFF_FFFF_F000;
+
+    let pml4 = phys_to_virt(pml4_phys & !0xFFF) as *const u64;
+    let entry = *pml4.add(pml4_idx as usize);
+    if entry & 1 == 0 {
+        return 0;
+    }
+
+    let pdpt = phys_to_virt(entry & ADDR) as *const u64;
+    let entry = *pdpt.add(pdpt_idx as usize);
+    if entry & 1 == 0 {
+        return 0;
+    }
+
+    let pd = phys_to_virt(entry & ADDR) as *const u64;
+    let entry = *pd.add(pd_idx as usize);
+    if entry & 1 == 0 {
+        return 0;
+    }
+
+    let pt = phys_to_virt(entry & ADDR) as *const u64;
+    let entry = *pt.add(pt_idx as usize);
+    if entry & 1 == 0 {
+        return 0;
+    }
+
+    return entry & ADDR;
 }
 
 unsafe fn get_or_create(table: *mut u64, idx: u64) -> *mut u64 {
