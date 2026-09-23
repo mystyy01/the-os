@@ -110,7 +110,7 @@ fn remove(table: &mut VMATable, i: usize) {
     table.count -= 1;
 }
 
-unsafe fn unmap_range(pml4: *mut u64, start: u64, end: u64) {
+pub unsafe fn unmap_range(pml4: *mut u64, start: u64, end: u64) {
     for va in (start..end).step_by(4096) {
         unsafe {
             let phys = virt_to_phys(pml4 as u64, va);

@@ -1,7 +1,7 @@
 use crate::pmm::{alloc_pages, free_pages};
 use crate::{ipc, serial};
 
-mod vma;
+pub mod vma;
 
 pub const HHDM_BASE: u64 = 0xFFFF800000000000;
 

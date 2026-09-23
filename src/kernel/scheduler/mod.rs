@@ -1,6 +1,10 @@
 use crate::cpu;
 use crate::ipc;
 use crate::vmm;
+use crate::vmm::phys_to_virt;
+use crate::vmm::vma;
+use crate::vmm::vma::VMATable;
+use core::ptr::null;
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicPtr, Ordering, fence};
 
@@ -43,6 +47,7 @@ pub struct Task {
     pub dma_bump_offset: u64,
     pub mmio_bump_offset: u64,
     pub thread_stack_bump_offset: u64,
+    pub vmas: *mut VMATable,
 }
 
 pub const MAX_TASKS_PER_PRIORITY: usize = 16;
@@ -293,6 +298,7 @@ pub fn spawn_task(entry: fn(), priority: u8) {
             dma_bump_offset: 0,
             mmio_bump_offset: 0,
             thread_stack_bump_offset: 0,
+            vmas: null_mut(),
         };
         let s = &mut SCHEDULERS[crate::cpu::id() as usize];
         for (i, t) in s.queues[priority as usize].iter().enumerate() {
@@ -334,6 +340,7 @@ pub fn spawn_idle(entry: fn()) {
             dma_bump_offset: 0,
             mmio_bump_offset: 0,
             thread_stack_bump_offset: 0,
+            vmas: null_mut(),
         };
         let s = &mut SCHEDULERS[crate::cpu::id() as usize];
         for (i, t) in s.queues[0 as usize].iter().enumerate() {
@@ -348,6 +355,10 @@ pub fn spawn_idle(entry: fn()) {
 
 pub fn spawn_user_task(entry: u64, user_stack_top: u64, cr3: u64, priority: u8, cpu_id: u8) -> i32 {
     unsafe {
+        let page = pmm::alloc_pages(0);
+        if page.is_null() {
+            return -1;
+        }
         let kstack_phys = pmm::alloc_pages(KSTACK_ORDER) as u64;
         let top = (crate::vmm::phys_to_virt(kstack_phys) + KSTACK_SIZE) as *mut u64;
 
@@ -359,6 +370,15 @@ pub fn spawn_user_task(entry: u64, user_stack_top: u64, cr3: u64, priority: u8, 
         *top.sub(6) = user_stack_top;
         *top.sub(7) = entry;
         let ksp = top.sub(7) as u64;
+
+        let vmas = phys_to_virt(page as u64) as *mut VMATable;
+        core::ptr::write(
+            vmas,
+            VMATable {
+                entries: [None; 64],
+                count: 0,
+            },
+        );
 
         let task = Task {
             state: TaskState::Ready,
@@ -373,6 +393,7 @@ pub fn spawn_user_task(entry: u64, user_stack_top: u64, cr3: u64, priority: u8, 
             dma_bump_offset: 0,
             mmio_bump_offset: 0,
             thread_stack_bump_offset: 0,
+            vmas,
         };
 
         let s = &mut SCHEDULERS[cpu_id as usize];
@@ -390,6 +411,8 @@ pub fn spawn_thread_in(entry: u64, arg: u64, stack_order: usize, priority: u8) -
     unsafe {
         let cur = get_current_task();
         let cr3 = (*cur).cr3;
+
+        let vmas = (*cur).vmas;
 
         let stack_size = 0x1000u64 << stack_order;
         let vbase = THREAD_STACK_VBASE + (*cur).thread_stack_bump_offset;
@@ -429,6 +452,7 @@ pub fn spawn_thread_in(entry: u64, arg: u64, stack_order: usize, priority: u8) -
             dma_bump_offset: 0,
             mmio_bump_offset: 0,
             thread_stack_bump_offset: 0,
+            vmas,
         };
 
         let s = &mut SCHEDULERS[crate::cpu::id() as usize];
@@ -524,6 +548,15 @@ pub unsafe fn cleanup_and_exit_task(task: *mut Task) {
     unsafe {
         core::arch::asm!("mov cr3, {}", in(reg) cpu::get_kernel_cr3());
         if !cr3_is_shared((*task).cr3, task) {
+            let vmas = (*task).vmas;
+            if !vmas.is_null() {
+                for i in 0..(*vmas).count {
+                    if let Some(e) = (*vmas).entries[i] {
+                        vma::unmap_range((*task).cr3 as *mut u64, e.start, e.start + e.len);
+                    }
+                }
+                pmm::free_pages(0, vmas as u64 - vmm::HHDM_BASE);
+            }
             vmm::free_table((*task).cr3, 4);
         }
         if !(*task).stack.is_null() {
