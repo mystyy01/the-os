@@ -824,11 +824,7 @@ pub fn read(fd: i32, buf: &mut [u8]) -> i32 {
         req[0] = OP_READ;
         req[1..5].copy_from_slice(&entry.handle.to_le_bytes());
         req[5..9].copy_from_slice(&(chunk_len as u32).to_le_bytes());
-        let n = mbox_call(
-            entry.conn,
-            &req,
-            &mut buf[total..total + chunk_len],
-        );
+        let n = mbox_call(entry.conn, &req, &mut buf[total..total + chunk_len]);
         if n == 0 {
             break;
         }

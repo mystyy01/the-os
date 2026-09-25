@@ -6,7 +6,11 @@ use crate::{
     msr::{rdmsr, wrmsr},
     pmm,
     scheduler::{self, Task, TaskState, cleanup_and_exit_task, find_task_by_pid, yield_now},
-    serial, vmm,
+    serial,
+    vmm::{
+        self,
+        vma::{mmap, munmap},
+    },
 };
 
 const USER_STACK: u64 = 0x10000000;
@@ -394,11 +398,8 @@ pub extern "C" fn syscall_handler(nr: u64, arg1: u64, arg2: u64, arg3: u64, arg4
             return crate::sleepq::commit(arg1);
         }
         31 => {
-            return crate::klog::read_crash_snapshot(
-                arg1 as *mut u8,
-                arg2 as usize,
-                arg3 as usize,
-            ) as u64;
+            return crate::klog::read_crash_snapshot(arg1 as *mut u8, arg2 as usize, arg3 as usize)
+                as u64;
         }
         34 => match crate::modules::get(arg1 as usize) {
             Some((phys, len)) => unsafe {
@@ -408,6 +409,25 @@ pub extern "C" fn syscall_handler(nr: u64, arg1: u64, arg2: u64, arg3: u64, arg4
                 return phys;
             },
             None => return 0,
+        },
+        35 => unsafe {
+            let curr_task = cpu::get_current_task();
+            let vmas = (*curr_task).vmas;
+            let cr3 = (*curr_task).cr3;
+            if vmas.is_null() {
+                return 0;
+            }
+            return mmap(&mut *vmas, cr3 as *mut u64, arg1, arg2 as u32, arg3 as u32);
+        },
+        36 => unsafe {
+            let curr_task = cpu::get_current_task();
+            let vmas = (*curr_task).vmas;
+            let cr3 = (*curr_task).cr3;
+
+            if vmas.is_null() {
+                return 1;
+            }
+            return munmap(&mut *vmas, cr3 as *mut u64, arg1, arg2) as u64;
         },
         _ => u64::MAX,
     }
