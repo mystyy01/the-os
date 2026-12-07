@@ -34,13 +34,13 @@ mod hpet;
 mod idle;
 mod idt;
 mod io;
-mod klog;
 mod ipc;
 mod irq;
+mod klog;
 mod lapic;
 mod modules;
-mod msr;
 mod msi;
+mod msr;
 mod pic;
 mod pit;
 mod pmm;
@@ -243,6 +243,7 @@ extern "C" fn kernel_main(multiboot2_info: *const u8) -> ! {
             user_stack + stack_pages * 0x1000,
             pml4 as u64,
             1,
+            0,
             0,
         );
     }

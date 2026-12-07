@@ -5,7 +5,7 @@ use crate::{
     irq,
     msr::{rdmsr, wrmsr},
     pmm,
-    scheduler::{self, Task, TaskState, cleanup_and_exit_task, find_task_by_pid, yield_now},
+    scheduler::{self, Task, TaskState, exit_task, find_task_by_pid, yield_now},
     serial,
     vmm::{
         self,
@@ -61,9 +61,8 @@ pub extern "C" fn syscall_handler(nr: u64, arg1: u64, arg2: u64, arg3: u64, arg4
         0 => {
             // exit
             unsafe {
-                cleanup_and_exit_task(cpu::get_current_task());
+                exit_task(cpu::get_current_task(), arg1 as i32);
             }
-            return 0;
         }
         1 => {
             let addr = pmm::alloc_pages(arg1 as usize) as u64;
@@ -105,6 +104,7 @@ pub extern "C" fn syscall_handler(nr: u64, arg1: u64, arg2: u64, arg3: u64, arg4
                 pml4 as u64,
                 1,
                 arg3 as u8,
+                (*cpu::get_current_task()).pid,
             );
             return child_pid as u64;
         },

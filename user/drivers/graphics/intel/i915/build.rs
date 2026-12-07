@@ -382,6 +382,12 @@ fn main() {
     sources.push(vdrm_dir.join("ttm/ttm_sys_manager.c"));
     sources.push(vdrm_dir.join("ttm/ttm_tt.c"));
 
+    let clang_resource_dir = Command::new("clang")
+        .arg("-print-resource-dir")
+        .output()
+        .expect("failed to run clang -print-resource-dir");
+    let clang_include_dir = PathBuf::from(String::from_utf8(clang_resource_dir.stdout).unwrap().trim()).join("include");
+
     for path in sources {
         let obj_name = path.file_stem().unwrap().to_str().unwrap().to_string();
         let obj = out_dir.join(format!("{obj_name}.o"));
@@ -392,7 +398,7 @@ fn main() {
             .arg("-nostdlib")
             .arg("-nostdinc")
             .arg("-isystem")
-            .arg("/usr/lib/clang/22/include")
+            .arg(&clang_include_dir)
             .arg("-isystem")
             .arg(&include_dir)
             .arg("-isystem")

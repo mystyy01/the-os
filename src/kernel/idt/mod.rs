@@ -3,7 +3,7 @@ use crate::lapic;
 use crate::pit;
 use crate::pmm;
 use crate::scheduler;
-use crate::scheduler::cleanup_and_exit_task;
+use crate::scheduler::exit_task;
 use crate::vmm;
 
 #[repr(C, packed)]
@@ -163,13 +163,7 @@ extern "C" fn exception_handler(vector: u64, error_code: u64, frame: *mut u64) {
 
             if vector == 14 {
                 let cr2 = fault_addr;
-                crate::klog::snapshot_crash(
-                    error_code,
-                    cr2,
-                    rip,
-                    rsp,
-                    crate::lapic::id() as u64,
-                );
+                crate::klog::snapshot_crash(error_code, cr2, rip, rsp, crate::lapic::id() as u64);
                 let _ = crate::ipc::notify_kernel_crash(9);
             }
 
@@ -181,8 +175,7 @@ extern "C" fn exception_handler(vector: u64, error_code: u64, frame: *mut u64) {
             crate::serial::write_hex((*curr_task).cr3);
             crate::serial::write_str("\n");
 
-            cleanup_and_exit_task(curr_task);
-            return;
+            exit_task(curr_task, 139);
         }
     }
     if vector == 14 {
