@@ -22,7 +22,11 @@
           xorriso
           mtools
           dosfstools
+          e2fsprogs
+          OVMF.fd
         ];
+
+        OVMF_FD = "${pkgs.OVMF.fd}/FV/OVMF.fd";
 
         hardeningDisable = [ "all" ];
       };

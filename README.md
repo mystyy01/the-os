@@ -36,11 +36,11 @@ use the makefiles `usb-img` target to create a usb.img file in which you can boo
 ## layout
 
 ```
-src/        kernel and bootloader code
+loader/     UEFI loader
 user/       userspace code
 vendors/    third party code for lwext4 and openbsd-drm
 fsroot/     files in the disk image, bin/ for example and lib/firmware/ etc
-linker.ld   kernel linker script
+kernel/     kernel crate (src/, boot/ asm, linker.ld)
 Makefile    build + iso + usb-img + qemu stuff
 ```
 

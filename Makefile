@@ -8,11 +8,11 @@ LWEXT4_BUILD = $(BUILD_DIR)/lwext4
 LWEXT4_LIB = $(LWEXT4_BUILD)/src/liblwext4.a
 LWEXT4_INPUTS = $(shell find $(LWEXT4_DIR)/src $(LWEXT4_DIR)/include -type f) $(LWEXT4_DIR)/CMakeLists.txt $(LWEXT4_DIR)/toolchain/x86_64-none.cmake
 ISO_DIR = isodir
-BOOT_ASM = src/boot/boot.asm
+BOOT_ASM = kernel/boot/boot.asm
 BOOT_OBJ = $(BUILD_DIR)/boot.o
-LINKER_SCRIPT = linker.ld
+LINKER_SCRIPT = kernel/linker.ld
 KERNEL_BIN = $(ISO_DIR)/boot/kernel.bin
-RUST_LIB = target/x86_64-unknown-none/debug/libkernel.a
+RUST_LIB = kernel/target/x86_64-unknown-none/debug/libkernel.a
 ISO = kernel.iso
 P2_IMG = $(BUILD_DIR)/ext4part.img
 
@@ -52,7 +52,7 @@ $(BUILD_DIR)/boot.o: $(BOOT_ASM)
 	mkdir -p $(BUILD_DIR)
 	$(NASM) -f elf64 $< -o $@
 
-$(BUILD_DIR)/ap_trampoline.bin: src/boot/ap_trampoline_thingy_haha_i_love_the_word_trampoline.asm
+$(BUILD_DIR)/ap_trampoline.bin: kernel/boot/ap_trampoline_thingy_haha_i_love_the_word_trampoline.asm
 	mkdir -p $(BUILD_DIR)
 	$(NASM) -f bin $< -o $@
 
@@ -76,11 +76,11 @@ user: $(LWEXT4_LIB)
 	$(call build_user,the-initializer)
 
 rust: user
-	$(CARGO) build
+	cd kernel && $(CARGO) build
 
 $(KERNEL_BIN): $(BOOT_OBJ) $(BUILD_DIR)/ap_trampoline.bin rust
 	mkdir -p $(ISO_DIR)/boot
-	$(LD) -n -T $(LINKER_SCRIPT) -o $@ $(BOOT_OBJ) $(RUST_LIB)
+	$(LD) -n --gc-sections -T $(LINKER_SCRIPT) -o $@ $(BOOT_OBJ) $(RUST_LIB)
 
 $(ISO): $(KERNEL_BIN) $(P2_IMG)
 	cp $(P2_IMG) $(ISO_DIR)/boot/rootfs.img
@@ -157,7 +157,23 @@ run: $(ISO) disk.img
 run-debug: $(ISO) disk.img
 	$(QEMU) -cpu qemu64 -smp $(QEMU_SMP) -m $(QEMU_MEM) $(QEMU_BASE) -no-reboot -no-shutdown -s -S
 
+# UEFI loader. QEMU serves build/esp/ as a FAT drive, so no image is needed.
+# OVMF_FD is exported by the flake's dev shell.
+LOADER_EFI = loader/target/x86_64-unknown-uefi/debug/loader.efi
+ESP_DIR = $(BUILD_DIR)/esp
+
+.PHONY: loader run-loader
+
+loader:
+	cd loader && $(CARGO) build
+	mkdir -p $(ESP_DIR)/EFI/BOOT
+	cp $(LOADER_EFI) $(ESP_DIR)/EFI/BOOT/BOOTX64.EFI
+
+run-loader: loader
+	$(QEMU) -enable-kvm -m 2G -bios $(OVMF_FD) -drive format=raw,file=fat:rw:$(ESP_DIR) -serial stdio
+
 clean:
 	rm -rf $(BUILD_DIR) $(KERNEL_BIN) $(ISO) $(USER_DIST)
-	$(CARGO) clean --package the-os
+	cd kernel && $(CARGO) clean
+	cd loader && $(CARGO) clean
 	cd $(USER_DIR) && $(CARGO) clean
