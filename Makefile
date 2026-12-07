@@ -161,13 +161,15 @@ run-debug: $(ISO) disk.img
 # OVMF_FD is exported by the flake's dev shell.
 LOADER_EFI = loader/target/x86_64-unknown-uefi/debug/loader.efi
 ESP_DIR = $(BUILD_DIR)/esp
+BOOT_CFG = config/boot.cfg
 
 .PHONY: loader run-loader
 
 loader:
 	cd loader && $(CARGO) build
-	mkdir -p $(ESP_DIR)/EFI/BOOT
+	mkdir -p $(ESP_DIR)/EFI/BOOT $(ESP_DIR)/the-os
 	cp $(LOADER_EFI) $(ESP_DIR)/EFI/BOOT/BOOTX64.EFI
+	cp $(BOOT_CFG) $(ESP_DIR)/the-os/boot.cfg
 
 run-loader: loader
 	$(QEMU) -enable-kvm -m 2G -bios $(OVMF_FD) -drive format=raw,file=fat:rw:$(ESP_DIR) -serial stdio
