@@ -11,6 +11,7 @@ use crate::{
     error::LoaderError,
 };
 
+#[derive(Clone, PartialEq)]
 pub enum Token {
     LParen,
     RParen,
@@ -61,7 +62,7 @@ impl Tokenizer {
     fn advance(&mut self) -> Result<(), ConfigError> {
         if self.current_char() == Some('\n') {
             self.line += 1;
-            self.col = 0;
+            self.col = 1;
         }
         self.pos += 1;
         self.col += 1;
@@ -92,7 +93,6 @@ impl Tokenizer {
         self.src = src;
         loop {
             self.skip_whitespace()?;
-            // comments can follow each other, so go round again after one
             if self.current_char() == Some('/') && self.look_ahead(1) == Some('/') {
                 self.skip_comments()?;
                 continue;
@@ -112,7 +112,6 @@ impl Tokenizer {
                 }
                 self.push_token(Token::Name(name))?;
             } else if c == '"' {
-                // string, error points at the opening quote
                 let (start_line, start_col) = (self.line, self.col);
                 self.advance()?;
                 let mut quote_open = true;
