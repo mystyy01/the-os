@@ -12,6 +12,7 @@ mod disk;
 mod elf;
 mod error;
 mod gop;
+mod modules;
 mod rsdp;
 use error::LoaderError;
 
@@ -32,6 +33,13 @@ fn loader_main() -> Result<Status, LoaderError> {
     uefi::println!("kernel: {} bytes", k.len());
     let entry = elf::load_kernel(&k)?;
     uefi::println!("kernel entry: {:#x}", entry);
+
+    drop(fs); // have to delete this cuz it holds a exclusive handle on diskio
+
+    let mods = modules::load_modules(&config)?;
+    for m in &mods {
+        uefi::println!("module: phys={:#x} size={}", m.phys, m.size);
+    }
 
     Ok(Status::SUCCESS)
 }

@@ -1,6 +1,6 @@
 KERNEL_VMA = 0xFFFFFFFF80000000;
 
-ENTRY(_start)
+ENTRY(high_start)
 
 SECTIONS {
     . = 1M;

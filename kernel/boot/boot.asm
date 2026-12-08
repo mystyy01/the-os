@@ -206,6 +206,7 @@ section .boot.text
     jmp rax
   section .text
   [BITS 64]
+  global high_start
   high_start:
     mov rsp, stack_top
     mov rdi, rbx
