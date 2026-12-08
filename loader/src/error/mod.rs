@@ -1,6 +1,9 @@
-use core::{error, fmt::Formatter};
+use core::{
+    error,
+    fmt::{Formatter, write},
+};
 
-use crate::config::parser;
+use crate::config::{self, ConfigError, ConfigErrorKind};
 use alloc::{
     fmt,
     string::{String, ToString},
@@ -10,7 +13,7 @@ use uefi::prelude::*;
 pub enum LoaderError {
     Uefi(uefi::Error),
     Fs(uefi::fs::Error),
-    Parse(parser::ParseError),
+    Config(config::ConfigError),
 }
 
 impl LoaderError {
@@ -22,7 +25,7 @@ impl LoaderError {
                 uefi::fs::Error::Path(_) => Status::INVALID_PARAMETER,
                 uefi::fs::Error::Utf8Encoding(_) => Status::LOAD_ERROR,
             },
-            LoaderError::Parse(_) => Status::LOAD_ERROR,
+            LoaderError::Config(_) => Status::LOAD_ERROR,
         }
     }
 }
@@ -38,8 +41,27 @@ impl core::fmt::Display for LoaderError {
                 uefi::fs::Error::Path(path) => write!(f, "FS Error: {}", path),
                 uefi::fs::Error::Utf8Encoding(u) => write!(f, "FS Error: {}", u),
             },
-            LoaderError::Parse(e) => {
-                write!(f, "Config Parse Error: line: {}, col: {}", e.line, e.col)
+            LoaderError::Config(e) => {
+                let mut reason = String::from("Unkown Error");
+                match &e.kind {
+                    ConfigErrorKind::UnexpectedChar(c) => {
+                        write(&mut reason, format_args!("Unexpected char: {}", c));
+                    }
+                    ConfigErrorKind::UnterminatedString => {
+                        reason = String::from("Unterminated string");
+                    }
+                    ConfigErrorKind::UnexpectedToken => {
+                        reason = String::from("Unexpected token");
+                    }
+                    ConfigErrorKind::UnknownFunction(function) => {
+                        write(&mut reason, format_args!("Unknown function: {}", function));
+                    }
+                }
+                write!(
+                    f,
+                    "Config Error: line: {}, col: {}. {}",
+                    e.line, e.col, reason
+                )
             }
         }
     }
@@ -57,8 +79,8 @@ impl From<uefi::fs::Error> for LoaderError {
     }
 }
 
-impl From<parser::ParseError> for LoaderError {
-    fn from(e: parser::ParseError) -> Self {
-        LoaderError::Parse(e)
+impl From<config::ConfigError> for LoaderError {
+    fn from(e: config::ConfigError) -> Self {
+        LoaderError::Config(e)
     }
 }
