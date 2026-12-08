@@ -1,17 +1,11 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
+use bootinfo::{BootInfo, FbInfo};
+
 use crate::vmm::phys_to_virt;
 
 static FONT: &[u8] = include_bytes!("font.psf");
 
-#[derive(Copy, Clone)]
-pub struct FbInfo {
-    pub phys: u64,
-    pub pitch: u32,
-    pub width: u32,
-    pub height: u32,
-    pub bpp: u8,
-}
 
 static mut FB: FbInfo = FbInfo {
     phys: 0,
@@ -49,34 +43,12 @@ fn glyph(c: u8) -> &'static [u8] {
     &FONT[start..start + bytes_per_glyph]
 }
 
-pub fn init(multiboot2_info: *const u8) {
+pub fn init(bi: *const BootInfo) {
     unsafe {
-        let mut tag_ptr = multiboot2_info.add(8);
-        loop {
-            let tag_type = *(tag_ptr.add(0) as *const u32);
-            let tag_size = *(tag_ptr.add(4) as *const u32);
-            if tag_type == 0 {
-                return;
-            }
-            if tag_type == 8 {
-                let fb_type = *tag_ptr.add(29);
-                if fb_type != 1 {
-                    return;
-                }
-                FB = FbInfo {
-                    phys: *(tag_ptr.add(8) as *const u64),
-                    pitch: *(tag_ptr.add(16) as *const u32),
-                    width: *(tag_ptr.add(20) as *const u32),
-                    height: *(tag_ptr.add(24) as *const u32),
-                    bpp: *tag_ptr.add(28),
-                };
-                PRESENT.store(true, Ordering::Release);
-                clear();
-                return;
-            }
-            tag_ptr = tag_ptr.add(((tag_size + 7) & !7) as usize);
-        }
+        FB = (*bi).framebuffer;
     }
+    PRESENT.store(true, Ordering::Release);
+    clear();
 }
 
 pub fn present() -> bool {

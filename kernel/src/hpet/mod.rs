@@ -1,3 +1,5 @@
+use bootinfo::BootInfo;
+
 use crate::vmm::phys_to_virt;
 use core::sync::atomic::{AtomicU64, Ordering};
 
@@ -44,33 +46,20 @@ unsafe fn find_table(rsdp: *const u8, sig: &[u8]) -> *const u8 {
     }
 }
 
-pub fn find_hpet(multiboot2_info: *const u8) -> *const u8 {
+pub fn find_hpet(bi: *const BootInfo) -> *const u8 {
     unsafe {
-        let mut rsdp = core::ptr::null::<u8>();
-        let mut tag_ptr = multiboot2_info.add(8);
-        loop {
-            let tag_type = *(tag_ptr as *const u32);
-            let tag_size = *(tag_ptr.add(4) as *const u32);
-            if tag_type == 0 {
-                break;
-            }
-            if tag_type == 14 || tag_type == 15 {
-                rsdp = tag_ptr.add(8);
-            }
-            tag_ptr = tag_ptr.add(((tag_size + 7) & !7) as usize);
-        }
-        if rsdp.is_null() {
+        if (*bi).rsdp == 0 {
             return core::ptr::null();
         }
-        find_table(rsdp, b"HPET")
+        find_table(phys_to_virt((*bi).rsdp) as *const u8, b"HPET")
     }
 }
 
 static HPET_BASE: AtomicU64 = AtomicU64::new(0);
 static HPET_PERIOD_FS: AtomicU64 = AtomicU64::new(0);
 
-pub fn init(multiboot2_info: *const u8) -> bool {
-    let table = find_hpet(multiboot2_info);
+pub fn init(bi: *const BootInfo) -> bool {
+    let table = find_hpet(bi);
     if table.is_null() {
         return false;
     }

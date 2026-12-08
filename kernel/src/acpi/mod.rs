@@ -1,3 +1,5 @@
+use bootinfo::BootInfo;
+
 use crate::vmm::phys_to_virt;
 
 fn sig_match(p: *const u8, s: &[u8]) -> bool {
@@ -43,26 +45,13 @@ unsafe fn find_madt(rsdp: *const u8) -> *const u8 {
     }
 }
 
-pub fn lapic_ids(multiboot2_info: *const u8, out: &mut [u8; 8]) -> usize {
+pub fn lapic_ids(bi: *const BootInfo, out: &mut [u8; 8]) -> usize {
     unsafe {
-        let mut rsdp = core::ptr::null::<u8>();
-        let mut tag_ptr = multiboot2_info.add(8);
-        loop {
-            let tag_type = *(tag_ptr as *const u32);
-            let tag_size = *(tag_ptr.add(4) as *const u32);
-            if tag_type == 0 {
-                break;
-            }
-            if tag_type == 14 || tag_type == 15 {
-                rsdp = tag_ptr.add(8);
-            }
-            tag_ptr = tag_ptr.add(((tag_size + 7) & !7) as usize);
-        }
-        if rsdp.is_null() {
+        if (*bi).rsdp == 0 {
             return 0;
         }
 
-        let madt = find_madt(rsdp);
+        let madt = find_madt(phys_to_virt((*bi).rsdp) as *const u8);
         if madt.is_null() {
             return 0;
         }

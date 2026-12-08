@@ -2,6 +2,7 @@
 #![no_main]
 #![feature(alloc_error_handler)]
 
+use bootinfo::BootInfo;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::{
@@ -119,11 +120,12 @@ extern "C" fn ap_main() -> ! {
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn kernel_main(multiboot2_info: *const u8) -> ! {
+extern "C" fn kernel_main(bi: *const BootInfo) -> ! {
     serial::init();
-    fb::init(multiboot2_info);
+    let bi = phys_to_virt(bi as u64) as *const BootInfo;
+    fb::init(bi);
     idt::init();
-    hpet::init(multiboot2_info);
+    hpet::init(bi);
     serial::write_str("init idt\n");
     serial::write_str("init gdt\n");
     gdt::init(0, &raw const stack_top as u64);
@@ -133,9 +135,9 @@ extern "C" fn kernel_main(multiboot2_info: *const u8) -> ! {
 
         syscalls::init();
     }
-    modules::init(multiboot2_info);
+    modules::init(bi);
     serial::write_str("init pmm\n");
-    pmm::init(multiboot2_info);
+    pmm::init(bi);
 
     ipc::init();
     pic::init();
@@ -156,7 +158,7 @@ extern "C" fn kernel_main(multiboot2_info: *const u8) -> ! {
         cpu::register_cpu(0, bsp);
 
         let mut madt_ids = [0u8; scheduler::MAX_CPUS];
-        let found = acpi::lapic_ids(multiboot2_info, &mut madt_ids);
+        let found = acpi::lapic_ids(bi, &mut madt_ids);
 
         let mut candidates = [0u8; scheduler::MAX_CPUS];
         let mut n = 0;

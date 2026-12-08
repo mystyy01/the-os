@@ -55,9 +55,6 @@ unsafe fn get_or_create(table: *mut u64, idx: u64) -> *mut u64 {
     }
 }
 
-unsafe extern "C" {
-    static mut PML4: u64;
-}
 
 pub unsafe fn create_address_space() -> *mut u64 {
     unsafe {
@@ -65,7 +62,9 @@ pub unsafe fn create_address_space() -> *mut u64 {
         let pml4_virt = phys_to_virt(pml4 as u64) as *mut u64;
         core::ptr::write_bytes(pml4_virt as *mut u8, 0, 4096);
 
-        let boot_pml4 = phys_to_virt(&raw const PML4 as u64) as *mut u64;
+        let cr3: u64;
+        core::arch::asm!("mov {}, cr3", out(reg) cr3);
+        let boot_pml4 = phys_to_virt(cr3 & !0xFFF) as *mut u64;
         *pml4_virt.add(256) = *boot_pml4.add(256);
         *pml4_virt.add(511) = *boot_pml4.add(511);
 

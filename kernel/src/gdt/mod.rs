@@ -70,6 +70,19 @@ pub fn init(cpu_id: u32, kernel_stack_top: u64) {
             base: core::ptr::addr_of!(gdt.entries) as u64,
         };
         core::arch::asm!("lgdt [{}]", in(reg) &gdtr, options(nostack));
+        core::arch::asm!(
+            "push 0x08",
+            "lea {tmp}, [rip + 2f]",
+            "push {tmp}",
+            "retfq",
+            "2:",
+            "mov {sel:x}, 0x10",
+            "mov ds, {sel:x}",
+            "mov es, {sel:x}",
+            "mov ss, {sel:x}",
+            tmp = out(reg) _,
+            sel = out(reg) _,
+        );
         core::arch::asm!("ltr ax", in("ax") 0x28u16, options(nostack));
     }
 }

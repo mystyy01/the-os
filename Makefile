@@ -176,18 +176,19 @@ loader:
 	cp $(BOOT_CFG) $(ESP_DIR)/the-os/boot.cfg
 
 $(BOOT_DISK):
-	$(MAKE) $(KERNEL_BIN)
+	$(MAKE) $(KERNEL_BIN) $(P2_IMG)
 	rm -rf $(BOOT_PART_DIR)
 	mkdir -p $(BOOT_PART_DIR)/boot
 	cp $(KERNEL_BIN) $(BOOT_PART_DIR)/boot/kernel.elf
 	cp $(USER_DIST)/the-initializer.elf $(BOOT_PART_DIR)/boot/init.elf
 	cp $(USER_DIST)/pci.elf $(BOOT_PART_DIR)/boot/pci.elf
+	cp $(P2_IMG) $(BOOT_PART_DIR)/boot/rootfs.img
 	rm -f $(BOOT_PART_IMG)
-	truncate -s 64M $(BOOT_PART_IMG)
+	truncate -s 128M $(BOOT_PART_IMG)
 	mke2fs -q -t ext4 -F -d $(BOOT_PART_DIR) $(BOOT_PART_IMG)
 	rm -f $@
-	truncate -s 66M $@
-	printf 'label: gpt\nunit: sectors\nstart=2048, size=131072, type=L, name="boot", uuid=7f3c1a52-9b4e-4d2a-8c61-3e5f0b9d2a17\n' | sfdisk -q $@
+	truncate -s 130M $@
+	printf 'label: gpt\nunit: sectors\nstart=2048, size=262144, type=L, name="boot", uuid=7f3c1a52-9b4e-4d2a-8c61-3e5f0b9d2a17\n' | sfdisk -q $@
 	dd if=$(BOOT_PART_IMG) of=$@ bs=1M seek=1 conv=notrunc status=none
 
 bootdisk:
@@ -195,7 +196,7 @@ bootdisk:
 	$(MAKE) $(BOOT_DISK)
 
 run-loader: loader bootdisk
-	$(QEMU) -enable-kvm -m 2G -bios $(OVMF_FD) -drive format=raw,file=fat:rw:$(ESP_DIR) -drive format=raw,file=$(BOOT_DISK) -serial stdio
+	$(QEMU) -enable-kvm -cpu host -smp $(QEMU_SMP) -m 2G -bios $(OVMF_FD) -drive format=raw,file=fat:rw:$(ESP_DIR) -drive format=raw,file=$(BOOT_DISK) -serial stdio -no-reboot -d cpu_reset -D $(BUILD_DIR)/qemu.log
 
 clean:
 	rm -rf $(BUILD_DIR) $(KERNEL_BIN) $(ISO) $(USER_DIST)

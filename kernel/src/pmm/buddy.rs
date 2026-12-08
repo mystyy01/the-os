@@ -1,3 +1,4 @@
+use bootinfo::{BootInfo, MemKind, MemRegion};
 use core::ptr::{null, null_mut};
 
 use crate::pmm::MAX_ORDER;
@@ -149,36 +150,14 @@ pub fn total_pages() -> u64 {
     unsafe { BUDDY.total_memory / PAGE_SIZE }
 }
 
-pub fn init(multiboot2_info: *const u8) -> () {
+pub fn init(bi: *const BootInfo) -> () {
     unsafe {
-        let mut tag_ptr = multiboot2_info.add(8);
-        let mut tag_type = *(tag_ptr.add(0) as *const u32);
-        let mut tag_size: u32;
-        while tag_type != 0 {
-            tag_type = *(tag_ptr.add(0) as *const u32);
-            tag_size = *(tag_ptr.add(4) as *const u32);
-            if tag_type != 6 {
-                tag_ptr = tag_ptr.add(((tag_size + 7) & !7) as usize);
-                continue;
+        let regions = vmm::phys_to_virt((*bi).memory_map) as *const MemRegion;
+        for i in 0..(*bi).memory_map_count as usize {
+            let r = &*regions.add(i);
+            if r.kind == MemKind::Usable {
+                add_region(r.base, r.length);
             }
-            // we have the memory block thing tag
-            let mut entry_ptr = tag_ptr.add(16);
-            let mut bytes_read: u32 = 0;
-            let entry_size = *(tag_ptr.add(8) as *const u32);
-
-            while bytes_read < tag_size - 16 {
-                let base_addr = entry_ptr.add(0) as *const u64;
-                let length = entry_ptr.add(8) as *const u64;
-                let entry_type = entry_ptr.add(16) as *const u32;
-
-                if *entry_type == 1 {
-                    add_region(*base_addr, *length)
-                }
-                entry_ptr = entry_ptr.add(entry_size as usize);
-                bytes_read += entry_size;
-            }
-
-            tag_ptr = tag_ptr.add(((tag_size + 7) & !7) as usize);
         }
     }
 }
