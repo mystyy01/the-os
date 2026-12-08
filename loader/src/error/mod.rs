@@ -42,10 +42,10 @@ impl core::fmt::Display for LoaderError {
                 uefi::fs::Error::Utf8Encoding(u) => write!(f, "FS Error: {}", u),
             },
             LoaderError::Config(e) => {
-                let mut reason = String::from("Unkown Error");
+                let mut reason = String::new();
                 match &e.kind {
                     ConfigErrorKind::UnexpectedChar(c) => {
-                        write(&mut reason, format_args!("Unexpected char: {}", c));
+                        write(&mut reason, format_args!("Unexpected char: {}", c))?;
                     }
                     ConfigErrorKind::UnterminatedString => {
                         reason = String::from("Unterminated string");
@@ -54,7 +54,37 @@ impl core::fmt::Display for LoaderError {
                         reason = String::from("Unexpected token");
                     }
                     ConfigErrorKind::UnknownFunction(function) => {
-                        write(&mut reason, format_args!("Unknown function: {}", function));
+                        write(&mut reason, format_args!("Unknown function: {}", function))?;
+                    }
+                    ConfigErrorKind::WrongArgCount => {
+                        reason = String::from("Wrong argument count");
+                    }
+                    ConfigErrorKind::WrongArgType => {
+                        reason = String::from("Wrong argument type");
+                    }
+                    ConfigErrorKind::NoKernel => {
+                        reason = String::from("No valid kernel path");
+                    }
+                    ConfigErrorKind::DuplicateCall(call) => {
+                        write(
+                            &mut reason,
+                            format_args!("Duplicate call of single-call function: {}", call),
+                        )?;
+                    }
+                    ConfigErrorKind::EmptyPath => {
+                        reason = String::from("Empty path");
+                    }
+                    ConfigErrorKind::EmptyPartition => {
+                        reason = String::from("Empty partition");
+                    }
+                    ConfigErrorKind::EmptyName => {
+                        reason = String::from("Empty name");
+                    }
+                    ConfigErrorKind::Eof => {
+                        reason = String::from("Unexpected EOF");
+                    }
+                    _ => {
+                        reason = String::from("Unknown error");
                     }
                 }
                 write!(

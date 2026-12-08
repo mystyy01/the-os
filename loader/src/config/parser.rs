@@ -1,3 +1,4 @@
+use crate::config::{ConfigErrorKind::Eof, tokenizer::Spanned};
 use alloc::{string::String, vec::Vec};
 
 use crate::config::{
@@ -26,7 +27,7 @@ pub struct Program {
 }
 
 pub struct Parser {
-    pub tokens: Vec<Token>,
+    pub tokens: Vec<Spanned>,
 
     pub pos: usize,
 
@@ -43,20 +44,31 @@ impl Parser {
     }
 
     fn current_token(&self) -> Option<&Token> {
-        self.tokens.get(self.pos)
+        self.tokens.get(self.pos).map(|s| &s.tok)
     }
     fn look_ahead(&self, offset: usize) -> Option<&Token> {
-        self.tokens.get(self.pos + offset)
+        self.tokens.get(self.pos + offset).map(|s| &s.tok)
     }
     fn advance(&mut self, n: usize) -> Result<(), ConfigError> {
         self.pos += n; // TODO: increment line/col
         Ok(())
     }
 
+    fn here(&self) -> (usize, usize) {
+        if let Some(s) = self.tokens.get(self.pos) {
+            return (s.line, s.col);
+        }
+
+        if let Some(s) = self.tokens.last() {
+            return (s.line, s.col);
+        }
+        (1, 1)
+    }
+
     fn consume(&mut self) -> Result<Token, ConfigError> {
         let Some(t) = self.current_token().cloned() else {
-            return Err(ConfigError::new(UnexpectedToken, 0, 0)); // TODO make
-            // this have error unexpected eof or something
+            let (line, col) = self.here();
+            return Err(ConfigError::new(Eof, line, col));
         };
         self.advance(1)?;
         Ok(t)
@@ -64,7 +76,8 @@ impl Parser {
 
     fn expect(&mut self, t: Token) -> Result<(), ConfigError> {
         if self.current_token() != Some(&t) {
-            Err(ConfigError::new(UnexpectedToken, 0, 0)) // TODO: track line + col
+            let (line, col) = self.here();
+            Err(ConfigError::new(UnexpectedToken, line, col))
         // properly
         } else {
             self.advance(1)?;
@@ -73,6 +86,7 @@ impl Parser {
     }
 
     fn parse_primary(&mut self) -> Result<Expr, ConfigError> {
+        let (line, col) = self.here();
         let token = self.consume()?;
 
         match token {
@@ -95,19 +109,22 @@ impl Parser {
                 Ok(Expr::Call(Call {
                     name,
                     args,
-                    line: 0,
-                    col: 0,
+                    line,
+                    col,
                 }))
             }
             Token::Str(s) => {
                 // stringlit s
                 Ok(Expr::Str(s))
             }
-            _ => Err(ConfigError::new(UnexpectedToken, 0, 0)),
+            _ => {
+                let (line, col) = self.here();
+                Err(ConfigError::new(UnexpectedToken, line, col))
+            }
         }
     }
 
-    pub fn parse(&mut self, tokens: Vec<Token>) -> Result<Program, ConfigError> {
+    pub fn parse(&mut self, tokens: Vec<Spanned>) -> Result<Program, ConfigError> {
         self.tokens = tokens;
 
         while self.current_token().is_some() {
@@ -116,7 +133,12 @@ impl Parser {
                 Expr::Call(c) => {
                     self.tree.calls.push(c);
                 }
-                Expr::Str(_) => return Err(ConfigError::new(UnexpectedToken, 0, 0)),
+                Expr::Str(_) => {
+                    return {
+                        let (line, col) = self.here();
+                        Err(ConfigError::new(UnexpectedToken, line, col))
+                    };
+                }
             }
         }
 

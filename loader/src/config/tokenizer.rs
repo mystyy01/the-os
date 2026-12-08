@@ -19,6 +19,12 @@ pub enum Token {
     Name(String), // name is better than ident
     Str(String),
 }
+#[derive(Clone)]
+pub struct Spanned {
+    pub tok: Token,
+    pub line: usize,
+    pub col: usize,
+}
 
 impl Display for Token {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -39,7 +45,7 @@ pub struct Tokenizer {
     line: usize,
     col: usize,
 
-    tokens: Vec<Token>,
+    tokens: Vec<Spanned>,
 }
 
 impl Tokenizer {
@@ -63,9 +69,10 @@ impl Tokenizer {
         if self.current_char() == Some('\n') {
             self.line += 1;
             self.col = 1;
+        } else {
+            self.col += 1;
         }
         self.pos += 1;
-        self.col += 1;
         Ok(())
     }
 
@@ -84,12 +91,12 @@ impl Tokenizer {
         Ok(())
     }
 
-    fn push_token(&mut self, t: Token) -> Result<(), ConfigError> {
-        self.tokens.push(t);
+    fn push_token(&mut self, t: Token, line: usize, col: usize) -> Result<(), ConfigError> {
+        self.tokens.push(Spanned { tok: t, line, col });
         Ok(())
     }
 
-    pub fn tokenize(mut self, src: String) -> Result<Vec<Token>, ConfigError> {
+    pub fn tokenize(mut self, src: String) -> Result<Vec<Spanned>, ConfigError> {
         self.src = src;
         loop {
             self.skip_whitespace()?;
@@ -97,6 +104,8 @@ impl Tokenizer {
                 self.skip_comments()?;
                 continue;
             }
+
+            let (line, col) = (self.line, self.col);
 
             let Some(c) = self.current_char() else { break };
 
@@ -110,7 +119,7 @@ impl Tokenizer {
                     name.push(ch);
                     self.advance()?;
                 }
-                self.push_token(Token::Name(name))?;
+                self.push_token(Token::Name(name), line, col)?;
             } else if c == '"' {
                 let (start_line, start_col) = (self.line, self.col);
                 self.advance()?;
@@ -118,6 +127,9 @@ impl Tokenizer {
                 let mut str = String::new();
                 while let Some(ch) = self.current_char() {
                     self.advance()?;
+                    if ch == '\n' {
+                        break;
+                    }
                     if ch == '"' {
                         quote_open = false;
                         break;
@@ -132,15 +144,15 @@ impl Tokenizer {
                     ));
                 }
 
-                self.push_token(Token::Str(str))?;
+                self.push_token(Token::Str(str), line, col)?;
             } else if c == '(' {
-                self.push_token(Token::LParen)?;
+                self.push_token(Token::LParen, line, col)?;
                 self.advance()?;
             } else if c == ')' {
-                self.push_token(Token::RParen)?;
+                self.push_token(Token::RParen, line, col)?;
                 self.advance()?;
             } else if c == ',' {
-                self.push_token(Token::Comma)?;
+                self.push_token(Token::Comma, line, col)?;
                 self.advance()?;
             } else {
                 return Err(ConfigError::new(UnexpectedChar(c), self.line, self.col));

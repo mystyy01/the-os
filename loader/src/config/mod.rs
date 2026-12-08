@@ -1,7 +1,10 @@
-use crate::error::LoaderError;
+use crate::{config::executor::FileRef, error::LoaderError};
 use alloc::string::String;
+use alloc::vec::Vec;
 use uefi::{prelude::*, println};
 
+pub mod config_functions;
+pub mod executor;
 pub mod interpreter;
 pub mod parser;
 pub mod tokenizer;
@@ -12,6 +15,14 @@ pub enum ConfigErrorKind {
     UnterminatedString,
     UnexpectedToken,
     UnknownFunction(String),
+    WrongArgCount,
+    WrongArgType,
+    NoKernel,
+    DuplicateCall(String),
+    EmptyPath,
+    EmptyPartition,
+    EmptyName,
+    Eof,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,7 +38,13 @@ impl ConfigError {
     }
 }
 
-pub struct Config {}
+#[derive(Default, Debug)]
+pub struct Config {
+    name: Option<String>,
+    kernel: Option<executor::FileRef>,
+    modules: Vec<executor::FileRef>,
+}
+
 pub fn load_config() -> Result<Config, LoaderError> {
     let mut fs = uefi::fs::FileSystem::new(uefi::boot::get_image_file_system(
         uefi::boot::image_handle(),
@@ -39,5 +56,5 @@ pub fn load_config() -> Result<Config, LoaderError> {
 
     let config = interpreter::interpret(conf_src)?;
 
-    Ok(Config {})
+    Ok(config)
 }
