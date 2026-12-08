@@ -194,7 +194,7 @@ bootdisk:
 	rm -f $(BOOT_DISK)
 	$(MAKE) $(BOOT_DISK)
 
-run-loader: loader | $(BOOT_DISK)
+run-loader: loader bootdisk
 	$(QEMU) -enable-kvm -m 2G -bios $(OVMF_FD) -drive format=raw,file=fat:rw:$(ESP_DIR) -drive format=raw,file=$(BOOT_DISK) -serial stdio
 
 clean:
