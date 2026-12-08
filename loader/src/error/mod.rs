@@ -5,15 +5,20 @@ use core::{
 
 use crate::config::{self, ConfigError, ConfigErrorKind};
 use alloc::{
+    boxed::Box,
     fmt,
     string::{String, ToString},
 };
 use uefi::prelude::*;
 
+pub type BoxedError = Box<dyn core::error::Error + Send + Sync + 'static>;
+
 pub enum LoaderError {
     Uefi(uefi::Error),
     Fs(uefi::fs::Error),
     Config(config::ConfigError),
+    Ext4(ext4_view::Ext4Error),
+    InvalidElf,
 }
 
 impl LoaderError {
@@ -26,6 +31,8 @@ impl LoaderError {
                 uefi::fs::Error::Utf8Encoding(_) => Status::LOAD_ERROR,
             },
             LoaderError::Config(_) => Status::LOAD_ERROR,
+            LoaderError::Ext4(_) => Status::LOAD_ERROR,
+            LoaderError::InvalidElf => Status::LOAD_ERROR,
         }
     }
 }
@@ -41,6 +48,8 @@ impl core::fmt::Display for LoaderError {
                 uefi::fs::Error::Path(path) => write!(f, "FS Error: {}", path),
                 uefi::fs::Error::Utf8Encoding(u) => write!(f, "FS Error: {}", u),
             },
+            LoaderError::Ext4(e) => write!(f, "Ext4 Error: {}", e),
+            LoaderError::InvalidElf => write!(f, "ELF Error: Invalid ELF"),
             LoaderError::Config(e) => {
                 let mut reason = String::new();
                 match &e.kind {
@@ -83,15 +92,25 @@ impl core::fmt::Display for LoaderError {
                     ConfigErrorKind::Eof => {
                         reason = String::from("Unexpected EOF");
                     }
+                    ConfigErrorKind::InvalidPartitionGuid => {
+                        reason = String::from("Invalid partition GUID");
+                    }
+                    ConfigErrorKind::PartitionNotFound(parti) => {
+                        write(&mut reason, format_args!("Partition not found: {}", parti))?;
+                    }
                     _ => {
                         reason = String::from("Unknown error");
                     }
                 }
-                write!(
-                    f,
-                    "Config Error: line: {}, col: {}. {}",
-                    e.line, e.col, reason
-                )
+                if e.line == 0 && e.col == 0 {
+                    write!(f, "Config Error: {}", reason)
+                } else {
+                    write!(
+                        f,
+                        "Config Error: line: {}, col: {}. {}",
+                        e.line, e.col, reason
+                    )
+                }
             }
         }
     }
@@ -112,5 +131,11 @@ impl From<uefi::fs::Error> for LoaderError {
 impl From<config::ConfigError> for LoaderError {
     fn from(e: config::ConfigError) -> Self {
         LoaderError::Config(e)
+    }
+}
+
+impl From<ext4_view::Ext4Error> for LoaderError {
+    fn from(e: ext4_view::Ext4Error) -> Self {
+        LoaderError::Ext4(e)
     }
 }

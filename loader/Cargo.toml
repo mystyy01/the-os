@@ -4,4 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+bootinfo = { path = "../bootinfo" }
+elfparse = { path = "../elfparse" }
+ext4-view = "1.0.0"
 uefi = { version = "0.42.0", features = ["panic_handler", "logger", "alloc", "global_allocator"] }

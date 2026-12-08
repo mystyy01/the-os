@@ -163,7 +163,11 @@ LOADER_EFI = loader/target/x86_64-unknown-uefi/debug/loader.efi
 ESP_DIR = $(BUILD_DIR)/esp
 BOOT_CFG = config/boot.cfg
 
-.PHONY: loader run-loader
+BOOT_PART_DIR = $(BUILD_DIR)/bootpart
+BOOT_PART_IMG = $(BUILD_DIR)/bootpart.img
+BOOT_DISK = $(BUILD_DIR)/bootdisk.img
+
+.PHONY: loader run-loader bootdisk
 
 loader:
 	cd loader && $(CARGO) build
@@ -171,8 +175,27 @@ loader:
 	cp $(LOADER_EFI) $(ESP_DIR)/EFI/BOOT/BOOTX64.EFI
 	cp $(BOOT_CFG) $(ESP_DIR)/the-os/boot.cfg
 
-run-loader: loader
-	$(QEMU) -enable-kvm -m 2G -bios $(OVMF_FD) -drive format=raw,file=fat:rw:$(ESP_DIR) -serial stdio
+$(BOOT_DISK):
+	$(MAKE) $(KERNEL_BIN)
+	rm -rf $(BOOT_PART_DIR)
+	mkdir -p $(BOOT_PART_DIR)/boot
+	cp $(KERNEL_BIN) $(BOOT_PART_DIR)/boot/kernel.elf
+	cp $(USER_DIST)/the-initializer.elf $(BOOT_PART_DIR)/boot/init.elf
+	cp $(USER_DIST)/pci.elf $(BOOT_PART_DIR)/boot/pci.elf
+	rm -f $(BOOT_PART_IMG)
+	truncate -s 64M $(BOOT_PART_IMG)
+	mke2fs -q -t ext4 -F -d $(BOOT_PART_DIR) $(BOOT_PART_IMG)
+	rm -f $@
+	truncate -s 66M $@
+	printf 'label: gpt\nunit: sectors\nstart=2048, size=131072, type=L, name="boot", uuid=7f3c1a52-9b4e-4d2a-8c61-3e5f0b9d2a17\n' | sfdisk -q $@
+	dd if=$(BOOT_PART_IMG) of=$@ bs=1M seek=1 conv=notrunc status=none
+
+bootdisk:
+	rm -f $(BOOT_DISK)
+	$(MAKE) $(BOOT_DISK)
+
+run-loader: loader | $(BOOT_DISK)
+	$(QEMU) -enable-kvm -m 2G -bios $(OVMF_FD) -drive format=raw,file=fat:rw:$(ESP_DIR) -drive format=raw,file=$(BOOT_DISK) -serial stdio
 
 clean:
 	rm -rf $(BUILD_DIR) $(KERNEL_BIN) $(ISO) $(USER_DIST)

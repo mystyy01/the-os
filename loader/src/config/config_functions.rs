@@ -1,6 +1,6 @@
 use crate::config::Config;
 use crate::config::ConfigError;
-use crate::config::ConfigErrorKind::{EmptyName, EmptyPartition, EmptyPath};
+use crate::config::ConfigErrorKind::{EmptyName, EmptyPartition, EmptyPath, InvalidPartitionGuid};
 use crate::config::executor::FileRef;
 use crate::config::executor::{Value, ValueType};
 use alloc::string::String;
@@ -50,6 +50,9 @@ pub fn config_name(conf: &mut Config, args: Vec<Value>) -> Result<Value, ConfigE
 pub fn config_partition(conf: &mut Config, args: Vec<Value>) -> Result<Value, ConfigError> {
     if args[0].text().trim().is_empty() {
         return Err(ConfigError::new(EmptyPartition, 0, 0));
+    }
+    if uefi::Guid::try_parse(args[0].text()).is_err() {
+        return Err(ConfigError::new(InvalidPartitionGuid, 0, 0));
     }
     Ok(Value::Partition(String::from(args[0].text())))
 }

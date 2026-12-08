@@ -23,6 +23,8 @@ pub enum ConfigErrorKind {
     EmptyPartition,
     EmptyName,
     Eof,
+    InvalidPartitionGuid,
+    PartitionNotFound(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,9 +42,9 @@ impl ConfigError {
 
 #[derive(Default, Debug)]
 pub struct Config {
-    name: Option<String>,
-    kernel: Option<executor::FileRef>,
-    modules: Vec<executor::FileRef>,
+    pub name: Option<String>,
+    pub kernel: Option<executor::FileRef>,
+    pub modules: Vec<executor::FileRef>,
 }
 
 pub fn load_config() -> Result<Config, LoaderError> {

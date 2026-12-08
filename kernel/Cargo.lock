@@ -3,5 +3,17 @@
 version = 4
 
 [[package]]
+name = "bootinfo"
+version = "0.1.0"
+
+[[package]]
+name = "elfparse"
+version = "0.1.0"
+
+[[package]]
 name = "the-os"
 version = "0.1.0"
+dependencies = [
+ "bootinfo",
+ "elfparse",
+]
