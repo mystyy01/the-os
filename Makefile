@@ -166,8 +166,12 @@ BOOT_CFG = config/boot.cfg
 BOOT_PART_DIR = $(BUILD_DIR)/bootpart
 BOOT_PART_IMG = $(BUILD_DIR)/bootpart.img
 BOOT_DISK = $(BUILD_DIR)/bootdisk.img
+BOOT_FS_UUID = 5d1e2c7a-3b8f-4e61-9a24-c0f7b3e8d915
 
-.PHONY: loader run-loader bootdisk
+RTEST_ESP_IMG = $(BUILD_DIR)/rtest-esp.img
+RTEST_IMG = rtest.img
+
+.PHONY: loader run-loader bootdisk rtest-img run-rtest-img
 
 loader:
 	cd loader && $(CARGO) build
@@ -184,16 +188,32 @@ $(BOOT_DISK):
 	cp $(USER_DIST)/pci.elf $(BOOT_PART_DIR)/boot/pci.elf
 	cp $(P2_IMG) $(BOOT_PART_DIR)/boot/rootfs.img
 	rm -f $(BOOT_PART_IMG)
-	truncate -s 128M $(BOOT_PART_IMG)
-	mke2fs -q -t ext4 -F -d $(BOOT_PART_DIR) $(BOOT_PART_IMG)
+	truncate -s 64M $(BOOT_PART_IMG)
+	mke2fs -q -t ext4 -F -U $(BOOT_FS_UUID) -d $(BOOT_PART_DIR) $(BOOT_PART_IMG)
 	rm -f $@
-	truncate -s 130M $@
-	printf 'label: gpt\nunit: sectors\nstart=2048, size=262144, type=L, name="boot", uuid=7f3c1a52-9b4e-4d2a-8c61-3e5f0b9d2a17\n' | sfdisk -q $@
+	truncate -s 66M $@
+	printf 'label: gpt\nunit: sectors\nstart=2048, size=131072, type=L, name="boot", uuid=7f3c1a52-9b4e-4d2a-8c61-3e5f0b9d2a17\n' | sfdisk -q $@
 	dd if=$(BOOT_PART_IMG) of=$@ bs=1M seek=1 conv=notrunc status=none
 
 bootdisk:
 	rm -f $(BOOT_DISK)
 	$(MAKE) $(BOOT_DISK)
+
+rtest-img: loader bootdisk
+	rm -f $(RTEST_ESP_IMG) $(RTEST_IMG)
+	truncate -s 160M $(RTEST_ESP_IMG)
+	mkfs.fat -F 32 $(RTEST_ESP_IMG)
+	mmd -i $(RTEST_ESP_IMG) ::/EFI ::/EFI/BOOT ::/the-os
+	mcopy -i $(RTEST_ESP_IMG) $(LOADER_EFI) ::/EFI/BOOT/BOOTX64.EFI
+	mcopy -i $(RTEST_ESP_IMG) $(BOOT_CFG) ::/the-os/boot.cfg
+	truncate -s 240M $(RTEST_IMG)
+	printf 'label: gpt\nunit: sectors\nstart=2048, size=327680, type=U\nstart=329728, size=131072, type=L\n' | sfdisk -q $(RTEST_IMG)
+	dd if=$(RTEST_ESP_IMG) of=$(RTEST_IMG) bs=1M seek=1 conv=notrunc status=none
+	dd if=$(BOOT_PART_IMG) of=$(RTEST_IMG) bs=1M seek=161 conv=notrunc status=none
+	@echo "$(RTEST_IMG) ready: p1 ESP (loader + boot.cfg), p2 ext4 fs_uuid=$(BOOT_FS_UUID)"
+
+run-rtest-img: rtest-img
+	$(QEMU) -enable-kvm -cpu host -smp $(QEMU_SMP) -m 2G -bios $(OVMF_FD) -drive format=raw,file=$(RTEST_IMG) -serial stdio -no-reboot -d cpu_reset -D $(BUILD_DIR)/qemu.log
 
 run-loader: loader bootdisk
 	$(QEMU) -enable-kvm -cpu host -smp $(QEMU_SMP) -m 2G -bios $(OVMF_FD) -drive format=raw,file=fat:rw:$(ESP_DIR) -drive format=raw,file=$(BOOT_DISK) -serial stdio -no-reboot -d cpu_reset -D $(BUILD_DIR)/qemu.log

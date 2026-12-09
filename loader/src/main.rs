@@ -31,8 +31,7 @@ fn loader_main() -> Result<Status, LoaderError> {
     uefi::println!("{:#x}", rsdp);
 
     let kernel = config.kernel.as_ref().unwrap();
-    let guid = uefi::Guid::try_parse(&kernel.partition).unwrap();
-    let part = disk::find_partition(guid)?;
+    let part = disk::find_partition(&kernel.partition)?;
     uefi::println!("found partition: {:?}", part);
 
     let fs = ext4_view::Ext4::load(Box::new(disk::DiskReader::open(part)?))?;

@@ -10,8 +10,7 @@ use crate::disk;
 pub fn load_modules(conf: &Config) -> Result<Vec<Module>, LoaderError> {
     let mut mods: Vec<Module> = Vec::new();
     for m in &conf.modules {
-        let guid = uefi::Guid::try_parse(&m.partition).unwrap();
-        let part = disk::find_partition(guid)?;
+        let part = disk::find_partition(&m.partition)?;
         let fs = ext4_view::Ext4::load(Box::new(disk::DiskReader::open(part)?))?;
         let bytes = fs.read(m.path.as_str())?;
 

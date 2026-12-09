@@ -18,7 +18,7 @@ pub enum ValueType {
 
 pub enum Value {
     Str(String),
-    Partition(String),
+    Partition(PartRef),
     Empty,
 }
 
@@ -33,22 +33,33 @@ impl Value {
     pub fn text(&self) -> &str {
         match self {
             Value::Str(s) => s,
-            Value::Partition(p) => p,
+            Value::Partition(_) => "",
             Value::Empty => "",
+        }
+    }
+    pub fn part(&self) -> PartRef {
+        match self {
+            Value::Partition(p) => p.clone(),
+            _ => unreachable!(),
         }
     }
 }
 
+#[derive(Clone, Debug)]
+pub enum PartRef {
+    PartUuid(String),
+    FsUuid(String),
+}
 #[derive(Debug)]
 pub struct FileRef {
-    pub partition: String,
+    pub partition: PartRef,
     pub path: String,
 }
 
 impl FileRef {
     pub fn new() -> Self {
         FileRef {
-            partition: String::new(),
+            partition: PartRef::PartUuid(String::new()),
             path: String::new(),
         }
     }
